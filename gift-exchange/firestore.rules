@@ -5,6 +5,8 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isAdmin()  { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function drawn()    { return exists(/databases/$(database)/documents/meta/draw); }
+    // Late sign-ups stay open until the end of Dec 10 (Eastern) = Dec 11 05:00 UTC, even after the draw.
+    function lateOpen() { return request.time < timestamp.date(2026, 12, 11) + duration.value(5, 'h'); }
 
     function validProfile() {
       let d = request.resource.data;
@@ -20,10 +22,10 @@ service cloud.firestore {
     }
 
     // Profiles and wishlists: anyone with the link can read; each person writes only their own.
-    // New profiles are refused once the names have been drawn.
+    // After the draw, new profiles are accepted only until the late sign-up cutoff.
     match /participants/{uid} {
       allow read: if true;
-      allow create: if signedIn() && request.auth.uid == uid && !drawn() && validProfile();
+      allow create: if signedIn() && request.auth.uid == uid && (!drawn() || lateOpen()) && validProfile();
       allow update: if signedIn() && request.auth.uid == uid && validProfile();
       allow delete: if isAdmin();
     }
@@ -32,9 +34,10 @@ service cloud.firestore {
     match /roster/{id} { allow read: if true; allow write: if isAdmin(); }
     match /meta/{id}   { allow read: if true; allow write: if isAdmin(); }
 
-    // Who you drew: only you can read it; only the organizer writes it.
+    // Who you drew: only you can read it. The organizer account can also read matches so it can slot late
+    // sign-ups into the draw; only the organizer writes them.
     match /matches/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow write: if isAdmin();
     }
 

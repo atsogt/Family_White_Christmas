@@ -1131,13 +1131,24 @@ try {
   }
   function stopWatch(){
     if (S.unMine){ try { S.unMine(); } catch(e){} S.unMine = null; }
-    S.mine = null; S.canEdit = false; rebuildDraw();
+    if (S.unAll){ try { S.unAll(); } catch(e){} S.unAll = null; }
+    S.allM = null; S.gotAllM = false; S.lateTried = null;
+    S.mine = null; S.mineAt = 0; S.canEdit = false; rebuildDraw();
+  }
+  // organizer only: read every match so late sign-ups can be slotted in (never shown on screen)
+  function watchAll(){
+    if (S.unAll) return;
+    S.unAll = S.db.collection("matches").onSnapshot(function(snap){
+      var m = {}; snap.docs.forEach(function(d){ var x = d.data() || {}; if (x.target) m[d.id] = x.target; });
+      S.allM = m; if (!snap.metadata.fromCache) S.gotAllM = true;
+    }, function(){ S.allM = null; S.gotAllM = false; });
   }
   function watchUser(uid){
     stopWatch();
-    S.db.doc("admins/"+uid).get().then(function(sn){ if (S.sid === uid){ S.canEdit = !!sn.exists; liveRender(); } }).catch(function(){});
+    S.db.doc("admins/"+uid).get().then(function(sn){ if (S.sid === uid){ S.canEdit = !!sn.exists; if (S.canEdit) watchAll(); liveRender(); } }).catch(function(){});
     S.unMine = S.db.doc("matches/"+uid).onSnapshot(function(sn){
-      S.mine = sn.exists ? ((sn.data() || {}).target || null) : null; rebuildDraw(); liveRender();
+      var md = sn.exists ? (sn.data() || {}) : {};
+      S.mine = md.target || null; S.mineAt = md.changedAt || 0; rebuildDraw(); liveRender();
     }, function(){});
   }
   function onAuth(u){
@@ -1268,7 +1279,7 @@ try {
       S.saving = false; S.signingUp = false;
       var denied = e && e.code === "permission-denied";
       S.msg = {t:"err", s: needAcct && e && /^auth\//.test(e.code||"") ? authMsg(e)
-        : denied ? (S.meta ? "Sign-ups closed when the names were drawn. Ask the organizer if you still need to join." : "Couldn't save. Please sign out, sign back in and try again.")
+        : denied ? ((S.meta && !lateOpen()) ? "Sign-ups closed Dec 10. Ask the organizer if you still need to join." : "Couldn't save. Please sign out, sign back in and try again.")
         : "Couldn't save just now. Please try again."};
       toast(S.msg.s, "err");
     }
@@ -1281,6 +1292,9 @@ try {
   }
   // Names are drawn automatically at Thanksgiving 2026: Thursday Nov 26, 7:00 PM Eastern (UTC-5) = Nov 27 00:00 UTC
   var DRAW_AT = Date.UTC(2026, 10, 27, 0, 0, 0);
+  // Late sign-ups stay open through Wednesday Dec 10 (Eastern): until Dec 11 05:00 UTC. firestore.rules uses the same cutoff.
+  var LATE_END = Date.UTC(2026, 11, 11, 5, 0, 0);
+  function lateOpen(){ return Date.now() < LATE_END; }
   function cdParts(ms){ var t = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(t / 86400), Math.floor(t % 86400 / 3600), Math.floor(t % 3600 / 60), t % 60]; }
   function cdText(v, i){ return i === 0 ? String(v) : (v < 10 ? "0" + v : String(v)); }
   function countdownCard(){
@@ -1310,6 +1324,58 @@ try {
       else { var p = cdParts(left); ns.forEach(function(n){ var i = +n.getAttribute("data-i"); var t = cdText(p[i], i); if (n.textContent !== t) n.textContent = t; }); }
     }
     maybeAutoDraw();
+    maybeLate();
+  }
+  // Late sign-ups: slot each new person into the existing draw. Pick someone G (outside the newcomer's family) whose
+  // match T is also outside the newcomer's family, then G gives to the newcomer and the newcomer gives to T.
+  // Only G's match changes; everyone else keeps theirs, and nobody ends up paired both ways.
+  function planLate(people, matches){
+    var byid = {}; people.forEach(function(p){ byid[p.id] = p; });
+    function key(p){ var f = norm(famOf(p)); return (!f || f === "other") ? ("solo:"+p.id) : f; }
+    var m = Object.assign({}, matches), changed = {}, added = [], failed = [];
+    var late = people.filter(function(p){ return !m[p.id]; }).sort(function(a,b){ return (a.joinedAt||0) - (b.joinedAt||0); });
+    late.forEach(function(L){
+      var cands = [];
+      Object.keys(m).forEach(function(g){
+        var G = byid[g], T = byid[m[g]];
+        if (!G || !T || G.id === L.id || T.id === L.id) return;
+        if (key(G) === key(L) || key(T) === key(L)) return;
+        cands.push([g, T.id]);
+      });
+      if (!cands.length){ failed.push(L); return; }
+      var fresh = cands.filter(function(c){ return !changed[c[0]]; });
+      var pool = fresh.length ? fresh : cands;
+      var pick = pool[Math.floor(Math.random() * pool.length)];
+      m[pick[0]] = L.id; m[L.id] = pick[1]; changed[pick[0]] = true; added.push(L.id);
+    });
+    return {matches:m, changed:Object.keys(changed), added:added, failed:failed};
+  }
+  async function runLate(){
+    var plan = planLate(S.people, S.allM || {});
+    if (!plan.added.length){
+      S.orgMsg = {t:"err", s:"Couldn't find a valid match for " + plan.failed.map(function(x){ return x.name; }).join(", ") + " outside their family. A full redraw would include them."};
+      return render();
+    }
+    try {
+      var now = Date.now(), base = (S.meta && S.meta.drawnAt) || now, ops = [];
+      plan.changed.forEach(function(g){ ops.push({t:"set", path:"matches/"+g, data:{target:plan.matches[g], drawnAt:base, changedAt:now}}); });
+      plan.added.forEach(function(l){ ops.push({t:"set", path:"matches/"+l, data:{target:plan.matches[l], drawnAt:now, late:true}}); });
+      ops.push({t:"set", path:"meta/draw", data:{drawnAt:base, count:Object.keys(plan.matches).length}});
+      await S.db.batch(ops);
+      var nm = plan.added.map(function(id){ var x = byId(id); return x ? x.name : "someone"; }).join(", ");
+      S.orgMsg = {t:"ok", s:"Added to the draw: " + nm + ". " + plan.changed.length + " existing match" + (plan.changed.length === 1 ? " was" : "es were") + " adjusted to make room."
+        + (plan.failed.length ? " No valid match yet for " + plan.failed.map(function(x){ return x.name; }).join(", ") + "." : "")};
+    } catch(e){ S.orgMsg = {t:"err", s:"Couldn't add the late sign-ups. Check that the latest security rules are published."}; S.lateTried = null; S.lateWait = Date.now() + 60000; }
+    render();
+  }
+  function maybeLate(){
+    if (!isOrg() || !S.meta || !S.gotPeople || !S.gotAllM || !S.allM || S.lateBusy || Date.now() < (S.lateWait || 0)) return;
+    var pend = S.people.filter(function(p){ return !S.allM[p.id]; });
+    if (!pend.length){ S.lateTried = null; return; }
+    var key = pend.map(function(x){ return x.id; }).sort().join(",") + "|" + Object.keys(S.allM).length;
+    if (S.lateTried === key) return;
+    S.lateTried = key; S.lateBusy = true;
+    runLate().then(function(){ S.lateBusy = false; }, function(){ S.lateBusy = false; });
   }
   async function runDraw(){
     var res = makeDraw(S.people);
@@ -1539,9 +1605,9 @@ try {
     Object.keys(g).forEach(function(f){ g[f].forEach(function(x){ tot++; if (x.inn) inN++; }); });
     var m = me(), first = m ? (m.name||"").split(" ")[0] : "";
     var line;
-    if (!m) line = "Sign in to see your match, or create a profile to join.";
+    if (!m) line = (S.meta && lateOpen()) ? "Late sign-ups are open until Dec 10. Sign in or create a profile to join." : "Sign in to see your match, or create a profile to join.";
     else if (S.draw && S.draw.assignments && S.draw.assignments[S.sid]) line = "Names are drawn. Your match is ready.";
-    else if (S.draw && S.draw.assignments) line = "You joined after the draw. Ask the organizer to redraw.";
+    else if (S.draw && S.draw.assignments) line = "You joined after the draw. Your match is being added.";
     else line = "You're in. Names haven't been drawn yet.";
     var pick = (m && S.draw && S.draw.assignments) ? byId(S.draw.assignments[S.sid]) : null;
     var mine = m ? famOf(m) : null;
@@ -1596,6 +1662,7 @@ try {
     return h("div",{class:"card"},
       h("h2",null,"Sign in"),
       h("p",{class:"sub"},"Use the email and password you created for this page."),
+      (S.meta && lateOpen()) ? h("p",{class:"hint",style:"margin-top:0"},"Late sign-ups are open until Dec 10. You'll get a match from another family.") : null,
       note(S.msg),
       h("label",{for:"si-u"},"Email"),
       h("input",{id:"si-u",type:"text",inputmode:"email",value:a.u,autocomplete:"email",autocapitalize:"none",spellcheck:"false",oninput:function(ev){ a.u=ev.target.value; },onkeydown:go}),
@@ -1753,6 +1820,7 @@ try {
     ] : null;
     return h("div",{class:"card"},
       h("h2",null, isNew ? "Create your profile" : "My profile"),
+      (isNew && S.meta && lateOpen()) ? h("p",{class:"hint",style:"margin-top:0"},"Late sign-ups are open until Dec 10. You'll get a match from another family.") : null,
       h("p",{class:"sub"}, isNew ? "Pick your family, add a photo, and share what you'd love. You'll be matched with someone from another family." : "Whoever draws you sees your latest wishlist. You can change your family or name any time."),
       note(S.msg),
       S.ed ? editor(d) : photoRow(d, fileInput),
@@ -1774,13 +1842,14 @@ try {
           h("p",{class:"sub"}, S.people.length+" "+(S.people.length===1?"person has":"people have")+" joined. Your match will appear here after the organizer runs the draw.")));
     }
     var tid = S.draw.assignments[S.sid];
-    if (!tid) return h("div",{class:"card empty"}, h("h2",null,"You joined after the draw"),
-        h("p",{class:"sub"},"Ask the organizer to run the draw again so you're included."));
+    if (!tid) return h("div",{class:"card empty"}, h("h2",null,"Your match is on the way"),
+        h("p",{class:"sub"},"Late sign-ups are added automatically when the organizer opens the app. Check back soon."));
     var t = byId(tid);
     if (!t) return h("div",{class:"card empty"}, h("h2",null,"Your match left the exchange"),
         h("p",{class:"sub"},"Ask the organizer to run the draw again."));
     var list = t.wishlist || [];
     return h("div",null,
+      (S.mineAt && S.mineAt > ((S.meta && S.meta.drawnAt) || 0)) ? h("div",{class:"note"},"Heads up: your match was updated to make room for a late sign-up. Your earlier match is no longer yours.") : null,
       h("div",{class:"card match"},
         avatar(t,112),
         h("p",{class:"tag"},"You're Secret Santa for"),
@@ -1801,7 +1870,7 @@ try {
     var notJoined = S.roster.filter(function(r){ return !S.people.some(function(p){ return p.rosterId === r.id; }); });
     var warnN = noIdea.length + notJoined.length;
     var armed = S.confirm === "draw", armedClear = S.confirm === "clear";
-    var late = drawn ? ps.filter(function(p){ return (p.joinedAt||0) > (S.draw.drawnAt||0); }).length : 0;
+    var late = drawn ? (S.gotAllM && S.allM ? ps.filter(function(p){ return !S.allM[p.id]; }).length : ps.filter(function(p){ return (p.joinedAt||0) > (S.draw.drawnAt||0); }).length) : 0;
     var claimed = {};
     S.people.forEach(function(p){ if (p.rosterId) claimed[p.rosterId] = true; });
 
@@ -1839,7 +1908,7 @@ try {
         noIdea.length ? h("p",null, h("strong",null,"No gift idea yet"), ": ", noIdea.map(function(r){ return r.name; }).join(", ")) : null)
       : (ps.length ? h("div",{class:"note ok"},"Everyone has joined and added a gift idea. Ready to draw.") : null),
       (!drawn && Date.now() >= DRAW_AT && ps.length < 3) ? h("div",{class:"note err"},"Fewer than 3 people have joined, so no draw can run yet.") : null,
-      drawn ? h("div",{class:"note ok"},"Drawn for "+(S.draw.count||"")+" people."+(late?(" "+late+" newer sign-up"+(late>1?"s are":" is")+" not included yet."):"")) : null,
+      drawn ? h("div",{class:"note ok"},"Drawn for "+(S.draw.count||"")+" people."+(late?(" "+late+" late sign-up"+(late>1?"s are":" is")+" being added now."):"")+(lateOpen()?" Late sign-ups are open until Dec 10.":"")) : null,
       drawn ? h("div",{class:"actions"},
         h("button",{class:"btn ghost"+(armed?" danger":""),onclick:function(){
           if (!armed){ S.confirm="draw"; return render(); }
@@ -1909,7 +1978,7 @@ try {
     var a = S.people.map(function(p){ return [p.id,p.name,p.family,p.household,p.rosterId,p.frame,(p.photo||"").length,(p.wishlist||[]).join("\u0001"),p.updatedAt||0,p.joinedAt||0].join("|"); }).join("\n");
     var r = S.roster.map(function(x){ return x.id+"|"+x.name+"|"+x.family; }).join("\n");
     var d = ""; try { d = JSON.stringify(S.draw); } catch(e){}
-    return [S.gotPeople,S.gotRoster,S.gotDraw,S.gotAuth,S.sid,S.email,S.canEdit,a,r,d].join("#");
+    return [S.gotPeople,S.gotRoster,S.gotDraw,S.gotAuth,S.sid,S.email,S.canEdit,a,r,d,S.mineAt||0,S.allM?Object.keys(S.allM).length:-1].join("#");
   }
   function liveRender(){
     var sig = dataSig();

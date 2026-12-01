@@ -130,6 +130,13 @@
     "Ask the organizer to run the draw again so you're included.": "Таныг оруулахын тулд зохион байгуулагчаас сугалааг дахин явуулахыг хүснэ үү.",
     "Your match left the exchange": "Таны сугалсан хүн солилцооноос гарсан",
     "Ask the organizer to run the draw again.": "Зохион байгуулагчаас сугалааг дахин явуулахыг хүснэ үү.",
+    "Late sign-ups are open until Dec 10. Sign in or create a profile to join.": "Хожуу бүртгэл 12-р сарын 10 хүртэл нээлттэй. Нэвтэрнэ үү, эсвэл профайл үүсгэж нэгдээрэй.",
+    "Late sign-ups are open until Dec 10. You'll get a match from another family.": "Хожуу бүртгэл 12-р сарын 10 хүртэл нээлттэй. Та өөр гэр бүлийн хүнийг сугална.",
+    "You joined after the draw. Your match is being added.": "Та сугалааны дараа нэгдсэн. Таны сугалсан хүнийг нэмж байна.",
+    "Your match is on the way": "Таны сугалсан хүн удахгүй гарна",
+    "Late sign-ups are added automatically when the organizer opens the app. Check back soon.": "Хожуу нэгдсэн хүмүүсийг зохион байгуулагч апп-ыг нээхэд автоматаар нэмнэ. Удахгүй дахин шалгаарай.",
+    "Heads up: your match was updated to make room for a late sign-up. Your earlier match is no longer yours.": "Анхаар: хожуу нэгдсэн хүнд зай гаргахын тулд таны сугалсан хүн солигдлоо. Өмнөх сугалсан хүн тань одоо танийх биш.",
+    "Sign-ups closed Dec 10. Ask the organizer if you still need to join.": "Бүртгэл 12-р сарын 10-нд хаагдсан. Нэгдэх шаардлагатай бол зохион байгуулагчаас асууна уу.",
     "You're Secret Santa for": "Та нууц Санта болох хүн",
     "They haven't added anything yet. Check back soon.": "Тэд хараахан юу ч нэмээгүй байна. Удахгүй дахин шалгаарай.",
     // ---- organizer ----
