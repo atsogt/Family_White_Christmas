@@ -1116,7 +1116,7 @@ try {
   function emailOk(x){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x); }
   function authMsg(e){
     var c = (e && e.code) || "";
-    if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found" || c === "auth/invalid-login-credentials") return "That email and password don't match. Check them, or tap \u201cForgot password\u201d.";
+    if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found" || c === "auth/invalid-login-credentials") return "That email and password don't match. Check them, or reset your password below.";
     if (c === "auth/email-already-in-use") return "That email already has an account. Use Sign in instead.";
     if (c === "auth/weak-password") return "Choose a password with at least 6 characters.";
     if (c === "auth/invalid-email") return "That email address doesn't look right.";
@@ -1176,15 +1176,21 @@ try {
     S.saving = true; S.msg = null; render();
     try {
       await S.fb.auth.signIn(em, pw);
-      S.saving = false; S.auth = {u:"",p:"",p2:"",np:""}; S.msg = null; render();
+      S.saving = false; S.forgot = false; S.auth = {u:"",p:"",p2:"",np:""}; S.msg = null; render();
     } catch(e){ S.saving = false; S.msg = {t:"err", s:authMsg(e)}; render(); }
   }
   async function forgotPw(email){
     var em = String(email||"").trim().toLowerCase();
-    if (!emailOk(em)){ S.msg = {t:"err", s:"Type your email above first, then tap \u201cForgot password\u201d."}; return render(); }
+    if (!emailOk(em)){ S.msg = {t:"err", s:"Type your email first, then tap \u201cSend reset link\u201d."}; return render(); }
+    S.saving = true; S.msg = null; render();
     try { await S.fb.auth.reset(em); S.msg = {t:"ok", s:"If "+em+" has an account, a reset link is on its way. Check your spam folder too."}; }
-    catch(e){ S.msg = {t:"err", s:authMsg(e)}; }
-    render();
+    catch(e){
+      var c = e && e.code;
+      if (c === "auth/user-not-found") S.msg = {t:"ok", s:"If "+em+" has an account, a reset link is on its way. Check your spam folder too."};
+      else if (c === "auth/too-many-requests") S.msg = {t:"err", s:"Too many tries. Wait a few minutes and try again."};
+      else S.msg = {t:"err", s:authMsg(e)};
+    }
+    S.saving = false; render();
   }
 
   // ---------- draw ----------
@@ -1655,8 +1661,25 @@ try {
       })));
   }
 
+  function forgotView(){
+    var a = S.auth;
+    if (!a.u && S.lastU) a.u = S.lastU;
+    function go(ev){ if (ev.key === "Enter") forgotPw(a.u); }
+    return h("div",{class:"card"},
+      h("h2",null,"Reset your password"),
+      h("p",{class:"sub"},"Enter the email you signed up with and we'll send you a link to choose a new password."),
+      note(S.msg),
+      h("label",{for:"fp-u"},"Email"),
+      h("input",{id:"fp-u",type:"text",inputmode:"email",value:a.u,autocomplete:"email",autocapitalize:"none",spellcheck:"false",oninput:function(ev){ a.u=ev.target.value; },onkeydown:go}),
+      h("div",{class:"actions"},
+        h("button",{class:"btn",disabled:S.saving,onclick:function(){ forgotPw(a.u); }}, S.saving ? "Sending\u2026" : "Send reset link"),
+        h("button",{class:"btn ghost",onclick:function(){ S.forgot=false; S.msg=null; render(); }},"Back to sign in")),
+      h("p",{class:"hint"},"The email comes from a no-reply address and can land in spam. Not sure which email you used? Ask the organizer."));
+  }
+
   function signInView(){
     var a = S.auth;
+    if (S.forgot) return forgotView();
     if (!a.u && S.lastU) a.u = S.lastU;
     function go(ev){ if (ev.key === "Enter") signIn(); }
     return h("div",{class:"card"},
@@ -1671,7 +1694,7 @@ try {
       h("div",{class:"actions"},
         h("button",{class:"btn",disabled:S.saving,onclick:signIn}, S.saving ? "Signing in\u2026" : "Sign in"),
         h("button",{class:"btn ghost",onclick:function(){ S.tab="me"; S.msg=null; render(); }},"Create a profile")),
-      h("p",{class:"hint"},"Forgot your password? ", h("a",{href:"#",onclick:function(ev){ ev.preventDefault(); forgotPw(a.u); }},"Email me a reset link"), "."));
+      h("p",{class:"hint"},"Forgot your password? ", h("a",{href:"#",onclick:function(ev){ ev.preventDefault(); S.forgot=true; S.msg=null; render(); }},"Reset it"), "."));
   }
 
   function openEditor(src){
