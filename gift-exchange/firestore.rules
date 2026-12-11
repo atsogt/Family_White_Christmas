@@ -8,6 +8,9 @@ service cloud.firestore {
     // Late sign-ups stay open until the end of Dec 10 (Eastern) = Dec 11 05:00 UTC, even after the draw.
     function lateOpen() { return request.time < timestamp.date(2026, 12, 11) + duration.value(5, 'h'); }
 
+    // A seat held back for Julia Lee, who joins after the Dec 10 cutoff. Only her roster entry can use it, until Dec 26.
+    function reservedSeat() { return request.resource.data.rosterId == 't-julia-lee' && request.time < timestamp.date(2026, 12, 26); }
+
     function validProfile() {
       let d = request.resource.data;
       return d.keys().hasOnly(['name','family','household','rosterId','photo','frame','wishlist','joinedAt','updatedAt'])
@@ -25,7 +28,7 @@ service cloud.firestore {
     // After the draw, new profiles are accepted only until the late sign-up cutoff.
     match /participants/{uid} {
       allow read: if true;
-      allow create: if signedIn() && request.auth.uid == uid && (!drawn() || lateOpen()) && validProfile();
+      allow create: if signedIn() && request.auth.uid == uid && (!drawn() || lateOpen() || reservedSeat()) && validProfile();
       allow update: if signedIn() && request.auth.uid == uid && validProfile();
       allow delete: if isAdmin();
     }
