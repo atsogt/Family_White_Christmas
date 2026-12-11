@@ -52,6 +52,8 @@
     "You're in. Names haven't been drawn yet.": "Та бүртгэгдлээ. Нэрсийг хараахан сугалаагүй байна.",
     "You drew": "Таны сугалсан",
     "See wishlist": "Хүслийн жагсаалтыг харах",
+    "Wishlist": "Хүслийн жагсаалт",
+    "Keep it secret until gift opening": "Бэлгээ нээх хүртэл нууцлаарай",
     "Expand all": "Бүгдийг дэлгэх",
     "Collapse all": "Бүгдийг хураах",
     "No one yet": "Одоохондоо хэн ч алга",
@@ -244,16 +246,12 @@
   var PAT = [
     [/^(\d+) of (\d+) in$/, function(m){ return m[1] + " / " + m[2] + " нэгдсэн"; }],
     [/^of (\d+) in$/, function(m){ return "/ " + m[1] + " нэгдсэн"; }],
-    [/^\$(\d+) limit$/, function(m){ return "$" + m[1] + " хүртэл"; }],
-    [/^(.+) · \$(\d+) limit$/, function(m){ return m[1] + " · $" + m[2] + " хүртэл"; }],
     [/^Hi, (.+)$/, function(m){ return "Сайн уу, " + m[1]; }],
     [/^(.+) family$/, function(m){ return m[1] + " гэр бүл"; }],
     [/^(.+) profile$/, function(m){ return m[1] + " — профайл"; }],
     [/^View (.+)'s profile$/, function(m){ return "Профайл харах: " + m[1]; }],
     [/^(.+)'s wishlist$/, function(m){ return m[1] + ": хүслийн жагсаалт"; }],
     [/^Joined the exchange on (.+)\.$/, function(m){ return "Солилцоонд нэгдсэн: " + m[1] + "."; }],
-    [/^Budget \$(\d+) · keep it secret until gift opening$/, function(m){ return "Төсөв $" + m[1] + " · бэлгээ нээх хүртэл нууцлаарай"; }],
-    [/^Wishlist · up to \$(\d+)$/, function(m){ return "Хүслийн жагсаалт · $" + m[1] + " хүртэл"; }],
     [/^Signed in as (.+)\. Finish your profile to join the exchange\.$/, function(m){ return m[1] + " хаягаар нэвтэрсэн. Солилцоонд нэгдэхийн тулд профайлаа гүйцээнэ үү."; }],
     [/^Signed in as (.+)$/, function(m){ return m[1] + " хаягаар нэвтэрсэн"; }],
     [/^If (.+) has an account, a reset link is on its way\. Check your spam folder too\.$/, function(m){ return "Хэрэв " + m[1] + " хаягаар бүртгэл байгаа бол сэргээх холбоос илгээгдэнэ. Спам хавтсаа бас шалгаарай."; }],
@@ -262,7 +260,6 @@
     [/^Drawn for (\d*) people\.(?: (\d+) newer sign-ups? (?:are|is) not included yet\.)?$/, function(m){ return (m[1] ? m[1] + " хүнд " : "") + "сугалсан." + (m[2] ? " " + m[2] + " шинэ бүртгэл хараахан орсонгүй." : ""); }],
     [/^People who joined \((\d+)\)$/, function(m){ return "Нэгдсэн хүмүүс (" + m[1] + ")"; }],
     [/^(.+) was removed\. If names were already drawn, run the draw again\.$/, function(m){ return m[1] + " хасагдлаа. Нэрсийг аль хэдийн сугалсан бол сугалааг дахин явуулна уу."; }],
-    [/^Gift budget is \$(\d+)\. I'm watching\. 👀$/, function(m){ return "Бэлгийн төсөв $" + m[1] + ". Би харж байна. 👀"; }]
   ];
 
   function T(s){
