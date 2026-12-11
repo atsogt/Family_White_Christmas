@@ -724,7 +724,7 @@ try {
   "use strict";
   var GXI = window.GXI || {lang:"en", T:function(x){ return x; }, set:function(){}, apply:function(){}, onChange:function(){}};
   var T = GXI.T;
-  var FAMILIES = ["Tsogtbaatar family","Bilguun family","Khosbayar family","Lee family","Ankhbayar family","Other"];
+  var FAMILIES = ["Tsogtbaatar family","Khosbayar family","Lee family","Ankhbayar family","Other"];
   // old family names saved in earlier sign-ups still land in the right group
   var FAMILY_ALIAS = {"dagvadorj family":"Khosbayar family","ganbold family":"Ankhbayar family"};
   function canonFam(f){ var a = FAMILY_ALIAS[String(f||"").toLowerCase().trim()]; return a || f; }
@@ -734,11 +734,10 @@ try {
   var STATIC_ROSTER = (function(){
     var src = {
       "Tsogtbaatar family":["Erdenee Tsogtbaatar","Enktsetseg Dagvadorj","Anand Tsogtbaatar"],
-      "Bilguun family":["Bilguun Tsogtbaatar","Maria Tsogtbaatar","Elisa Enkh Tsogtbaatar"],
       "Khosbayar family":["Khosbayar Dagvadorj","Nara Magsar","Kevin Dagvadorj","Sofia Dagvadorj"],
-      "Lee family":["Chang Lee","Tuyatsetseg Dagvadorj","Dulgoon Tuyatsetseg","Kenny Lee","Julia Lee"],
-      "Ankhbayar family":["Ankhbayar Ganbold","Altantuya Oyunbaatar","Amarlin Ankhbayar","Enkhjin Ankhbayar","Iveel Ankhbayar","Enkhtuya Dagvadorj"]
-    }, out = [], keepId = {"Iveel Ankhbayar":"t-eval","Amarlin Ankhbayar":"t-amarlin","Enkhjin Ankhbayar":"t-enkhjin","Enkhtuya Dagvadorj":"t-enkhee-eej","Tuyatsetseg Dagvadorj":"t-tuyatseg-dagvadorj"};   // renamed people keep their original id so an existing sign-up stays linked
+      "Lee family":["Chang Lee","Dulgoon Tuyatsetseg","Kenny Lee","Julia Lee"],
+      "Ankhbayar family":["Ankhbayar Ganbold","Altantuya Oyunbaatar","Amarlin Ankhbayar","Iveel Ankhbayar","Enkhtuya Dagvadorj"]
+    }, out = [], keepId = {"Iveel Ankhbayar":"t-eval","Amarlin Ankhbayar":"t-amarlin","Enkhtuya Dagvadorj":"t-enkhee-eej"};   // renamed people keep their original id so an existing sign-up stays linked
     Object.keys(src).forEach(function(f){
       src[f].forEach(function(n){
         var id = n === "Anand Tsogtbaatar" ? ORG_ID : (keepId[n] || "t-" + n.toLowerCase().replace(/[^a-z0-9]+/g,"-"));

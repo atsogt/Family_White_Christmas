@@ -4,7 +4,7 @@
   <img src="https://raw.githubusercontent.com/atsogt/Family_White_Christmas/main/assets/banner-wide.png" alt="Snowy sunset through a birch forest" width="100%" />
 </p>
 
-### *A very secret, very festive Santa operation for the Tsogtbaatar, Dagvadorj, Lee, Ganbold & Bilguun crews*
+### *A very secret, very festive Santa operation for the Tsogtbaatar, Khosbayar, Lee & Ankhbayar crews*
 
 ---
 
