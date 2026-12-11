@@ -1114,15 +1114,15 @@ try {
   function stopWatch(){
     if (S.unMine){ try { S.unMine(); } catch(e){} S.unMine = null; }
     if (S.unAll){ try { S.unAll(); } catch(e){} S.unAll = null; }
-    S.allM = null; S.gotAllM = false; S.lateTried = null;
+    S.allM = null; S.resv = null; S.gotAllM = false; S.lateTried = null;
     S.mine = null; S.mineAt = 0; S.canEdit = false; rebuildDraw();
   }
   // organizer only: read every match so late sign-ups can be slotted in (never shown on screen)
   function watchAll(){
     if (S.unAll) return;
     S.unAll = S.db.collection("matches").onSnapshot(function(snap){
-      var m = {}; snap.docs.forEach(function(d){ var x = d.data() || {}; if (x.target) m[d.id] = x.target; });
-      S.allM = m; if (!snap.metadata.fromCache) S.gotAllM = true;
+      var m = {}, rv = {}; snap.docs.forEach(function(d){ var x = d.data() || {}; if (x.reserved){ rv[d.id] = x; return; } if (x.target) m[d.id] = x.target; });
+      S.allM = m; S.resv = rv; if (!snap.metadata.fromCache) S.gotAllM = true;
     }, function(){ S.allM = null; S.gotAllM = false; });
   }
   function watchUser(uid){
@@ -1317,12 +1317,18 @@ try {
   // Late sign-ups: slot each new person into the existing draw. Pick someone G (outside the newcomer's family) whose
   // match T is also outside the newcomer's family, then G gives to the newcomer and the newcomer gives to T.
   // Only G's match changes; everyone else keeps theirs, and nobody ends up paired both ways.
-  function planLate(people, matches){
+  function planLate(people, matches, resv){
     var byid = {}; people.forEach(function(p){ byid[p.id] = p; });
     function key(p){ var f = norm(famOf(p)); return (!f || f === "other") ? ("solo:"+p.id) : f; }
     var m = Object.assign({}, matches), changed = {}, added = [], failed = [];
     var late = people.filter(function(p){ return !m[p.id]; }).sort(function(a,b){ return (a.joinedAt||0) - (b.joinedAt||0); });
     late.forEach(function(L){
+      // a match set aside in advance for a roster name (matches/<roster id> with reserved:true, readable only by the organizer)
+      var r = resv && L.rosterId && resv[L.rosterId];
+      if (r && r.giver && r.target && m[r.giver] === r.target && byid[r.giver] && byid[r.target] && r.giver !== L.id && r.target !== L.id
+          && key(byid[r.giver]) !== key(L) && key(byid[r.target]) !== key(L)){
+        m[r.giver] = L.id; m[L.id] = r.target; changed[r.giver] = true; added.push(L.id); return;
+      }
       var cands = [];
       Object.keys(m).forEach(function(g){
         var G = byid[g], T = byid[m[g]];
@@ -1339,7 +1345,7 @@ try {
     return {matches:m, changed:Object.keys(changed), added:added, failed:failed};
   }
   async function runLate(){
-    var plan = planLate(S.people, S.allM || {});
+    var plan = planLate(S.people, S.allM || {}, S.resv || {});
     if (!plan.added.length){
       S.orgMsg = {t:"err", s:"Couldn't find a valid match for " + plan.failed.map(function(x){ return x.name; }).join(", ") + " outside their family. A full redraw would include them."};
       return render();
